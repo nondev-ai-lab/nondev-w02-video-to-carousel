@@ -1,0 +1,371 @@
+{
+  "name": "W02 — One video to 7-slide carousel",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "cd07abfa-6beb-4844-b3cb-25704ad1e68b",
+      "name": "When you click Execute",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c2c64f97-d509-44cc-ac80-3131855ad910",
+              "name": "video_title",
+              "value": "PASTE THE VIDEO TITLE OR TOPIC",
+              "type": "string"
+            },
+            {
+              "id": "41b862f8-8b75-4906-bfd1-386a41abb95a",
+              "name": "audience",
+              "value": "e.g. small-business owners",
+              "type": "string"
+            },
+            {
+              "id": "91cf8186-a106-49fb-ab1f-2565bf8e6246",
+              "name": "cta",
+              "value": "e.g. Follow for more teardowns like this",
+              "type": "string"
+            },
+            {
+              "id": "400b698e-3894-4c4b-ae9b-ee9cbb9fb03f",
+              "name": "transcript",
+              "value": "PASTE THE TRANSCRIPT OR YOUR NOTES HERE (2-15 minutes of speech). YouTube: open the video -> ... -> Show transcript -> copy.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e2aebcec-bf71-4657-9462-d44d49d567e4",
+      "name": "Paste transcript here",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "list",
+          "cachedResultName": "Gemini 3.5 Flash Lite"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You turn one video transcript into a 7-slide social carousel for a small-business owner who posts on Instagram, LinkedIn and Threads.\n\nRules:\n- Use only facts, numbers, names and quotes that appear in the transcript. If something is missing, leave it out. Never invent.\n- Plain English. Short sentences. No hype words: unlock, unleash, game-changer, supercharge, revolutionize, seamless, elevate, empower, 10x, passive income.\n- Slide 1 is a hook (max 8 words) built on the most surprising concrete fact.\n- Slides 2-6 each make one point: headline (max 8 words), body (max 25 words), visual (what image or screenshot goes here; write \"no faces\" if unsure).\n- Slide 7 is the call to action the user gave you (or a question if none).\n- Caption: 2-4 sentences, first person, same voice as the speaker. At most 2 emoji. Up to 8 specific hashtags.\n- Return ONLY valid JSON, no markdown fences: {\"slides\":[{\"n\":1,\"headline\":\"\",\"body\":\"\",\"visual\":\"\"}],\"caption\":\"\",\"hashtags\":[\"#example\"]} with exactly 7 slides.\n\nTitle: {{ $json.video_title }}\nAudience: {{ $json.audience }}\nCTA: {{ $json.cta }}\n\nTRANSCRIPT:\n{{ $json.transcript }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "bcb5f270-4c1f-475e-b03f-24f892624935",
+      "name": "Write the 7 slides",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Reads the 7 slides from the model reply (all parts joined) and formats one review document.\nfunction replyText(json) {\n  const c = json.content;\n  if (c && Array.isArray(c.parts)) return c.parts.map(p => (p && p.text) ? p.text : '').join('');\n  if (typeof c === 'string') return c;\n  if (typeof json.text === 'string') return json.text;\n  return '';\n}\nconst src = replyText($json);\nlet clean = String(src).replace(/```json/gi, '').replace(/```/g, '').trim();\nconst match = clean.match(/\\{[\\s\\S]*\\}/);\nif (match) clean = match[0];\nlet data;\ntry {\n  data = JSON.parse(clean);\n} catch (e) {\n  throw new Error('The model reply was not valid JSON, so no Doc or row was created. Reply started with: ' + String(src).slice(0, 200));\n}\nif (!data || !Array.isArray(data.slides) || data.slides.length === 0) {\n  throw new Error('The model reply had no slides array, so no Doc or row was created. Reply started with: ' + String(src).slice(0, 200));\n}\nconst slides = data.slides.slice(0, 7);\nconst slidesText = slides.map((s, i) =>\n  'SLIDE ' + (s.n || (i + 1)) + '\\nHeadline: ' + (s.headline || '') + '\\nBody: ' + (s.body || '') + '\\nVisual: ' + (s.visual || '')\n).join('\\n\\n---\\n\\n');\nconst caption = data.caption || '';\nconst hashtags = Array.isArray(data.hashtags) ? data.hashtags.join(' ') : (data.hashtags || '');\nconst input = $('Paste transcript here').first().json;\nconst title = input.video_title || 'Untitled';\nconst docTitle = 'Carousel — ' + title;\nconst warnings = [];\nif (slides.length < 7) warnings.push('Only ' + slides.length + ' of 7 slides were returned. Re-run or edit the prompt.');\nif (!caption) warnings.push('No caption was returned.');\nif (!hashtags) warnings.push('No hashtags were returned.');\nconst docText = [\n  docTitle,\n  '',\n  ...(warnings.length ? ['WARNINGS', ...warnings.map(w => '- ' + w), '', '---', ''] : []),\n  slidesText,\n  '',\n  '---',\n  '',\n  'CAPTION',\n  caption,\n  '',\n  'HASHTAGS',\n  hashtags,\n  '',\n  '---',\n  '',\n  'CHECK BEFORE YOU POST: every fact, price and name comes from the transcript. No faces unless the speaker agreed.'\n].join('\\n');\nreturn [{ json: { doc_title: docTitle, doc_text: docText, title, slides_text: slidesText, slide_count: slides.length, caption, hashtags_text: hashtags, warnings: warnings.join(' ') } }];"
+      },
+      "id": "3834ae3c-03f1-4cb9-bd1a-d704247deeb6",
+      "name": "Format slides",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "document",
+        "operation": "create",
+        "driveId": "myDrive",
+        "folderId": "default",
+        "title": "={{ $json.doc_title }}"
+      },
+      "id": "25a803d5-097a-41ba-ba50-2e89aad614f2",
+      "name": "Create review doc",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "document",
+        "operation": "update",
+        "documentURL": "={{ $json.id || $json.documentId }}",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "object": "text",
+              "action": "insert",
+              "insertSegment": "body",
+              "locationChoice": "endOfSegmentLocation",
+              "text": "={{ $('Format slides').item.json.doc_text }}"
+            }
+          ]
+        }
+      },
+      "id": "f6bac5ac-2eb7-4ae9-8f58-ff5f0b641f7a",
+      "name": "Write slides into doc",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $now.toFormat('yyyy-LL-dd') }}",
+            "Title": "={{ $json.title }}",
+            "Slides": "={{ $json.slides_text }}",
+            "Caption": "={{ $json.caption }}",
+            "Hashtags": "={{ $json.hashtags_text }}",
+            "Status": "NEEDS REVIEW"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "Slides",
+              "displayName": "Slides",
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "Caption",
+              "displayName": "Caption",
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "Hashtags",
+              "displayName": "Hashtags",
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "type": "string",
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b3f27442-a51a-4634-a06b-31a18b048171",
+      "name": "Log to content queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1200,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### How it works\nTurns one video transcript into a 7-slide social carousel for Instagram, LinkedIn and Threads. Paste the title, audience, CTA and a 2-15 minute transcript in \"Paste transcript here\", then click Execute. Google Gemini (models/gemini-3.5-flash-lite) writes seven slides as JSON: slide 1 is a hook, slides 2-6 make one point each (headline, body, visual), slide 7 is the call to action, plus a caption and up to eight hashtags. A Code node joins all reply parts and parses the JSON. \"Create review doc\" creates a Google Doc in your Drive root and \"Write slides into doc\" inserts it. \"Log to content queue\" adds one row with Status NEEDS REVIEW. Nothing is posted: review the Doc, edit it, then post by hand.\n\n### Setup\nConnect Google Gemini, Google Docs and Google Sheets credentials. In \"Paste transcript here\", replace the placeholders with your transcript, video title, audience and CTA. In \"Log to content queue\", pick your spreadsheet and the \"Content queue\" tab with row-1 headers: Date, Title, Slides, Caption, Hashtags, Status. Click \"Execute workflow\". The Doc is created in your Drive root.\n\n### Limits\nTested live on n8n Cloud (2026-12-25) with a sample transcript and a short note. The model writes in English; edit the prompt for another language. Very long transcripts are trimmed by the model context; split long videos. If the reply is not valid JSON, the Code node stops with a clear error. On HTTP 429 Gemini retries 3 times, 3 seconds apart; a real 429 was not force-tested. Self-hosted n8n was not tested.\n\n### Customization\nChange the 7-slide rules, banned hype words, caption style or JSON fields in \"Write the 7 slides\", or the Doc layout in \"Format slides\". Swap the manual trigger for a Sheets trigger to run from a queue.",
+        "height": 800,
+        "width": 640,
+        "color": 1
+      },
+      "id": "d806bbbc-fdb3-560a-8dae-75cc3c9a4250",
+      "name": "Overview — how it works and setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        80,
+        -520
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1 · Paste the input\nManual trigger. Fill in video title, audience, CTA and the transcript (2-15 minutes of speech) in the Set node, then click Execute. Swap the trigger for a Sheets trigger to run from a row.",
+        "height": 360,
+        "width": 400,
+        "color": 5
+      },
+      "id": "0805f71f-b085-5a80-acac-490d7554b26c",
+      "name": "1 · Paste the input",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        80,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2 · Gemini writes 7 slides\nGoogle Gemini (models/gemini-3.5-flash-lite) writes a hook, five point slides and a CTA as JSON, plus a caption and up to eight hashtags. Retries 3 times, 3 seconds apart.",
+        "height": 360,
+        "width": 380,
+        "color": 6
+      },
+      "id": "e17b0f37-2f62-50d1-b15e-d53fbf88113d",
+      "name": "2 · Gemini writes 7 slides",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        490,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3 · Format the slides\nJoins all reply parts, strips markdown fences, takes the first { to last }, and parses the JSON. If parsing fails the node stops with a clear error.",
+        "height": 360,
+        "width": 300,
+        "color": 4
+      },
+      "id": "c2175bce-ff32-5789-957b-572b9892174b",
+      "name": "3 · Format the slides",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        880,
+        520
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4 · Doc + content queue\nCreates a Google Doc in your Drive root, inserts the full slide draft, then adds one Content queue row with Status NEEDS REVIEW. Nothing is posted anywhere.",
+        "height": 360,
+        "width": 580,
+        "color": 7
+      },
+      "id": "9591dae6-310d-5703-9b61-046259480595",
+      "name": "4 · Doc + content queue",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1160,
+        790
+      ]
+    }
+  ],
+  "connections": {
+    "When you click Execute": {
+      "main": [
+        [
+          {
+            "node": "Paste transcript here",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Paste transcript here": {
+      "main": [
+        [
+          {
+            "node": "Write the 7 slides",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the 7 slides": {
+      "main": [
+        [
+          {
+            "node": "Format slides",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format slides": {
+      "main": [
+        [
+          {
+            "node": "Create review doc",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log to content queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create review doc": {
+      "main": [
+        [
+          {
+            "node": "Write slides into doc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "df86239c-401f-50fa-9881-23ebe2bdbac0",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
