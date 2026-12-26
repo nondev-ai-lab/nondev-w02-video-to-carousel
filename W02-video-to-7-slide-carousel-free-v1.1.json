@@ -1,0 +1,741 @@
+{
+  "name": "W02 — One video to 7-slide carousel",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "ada209ea-1d79-517e-bfbc-80aa57f6528e",
+      "name": "When you click Execute",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9b43a3f0-8c48-5fc5-bc41-fa31dfee98f0",
+              "name": "video_title",
+              "value": "PASTE THE VIDEO TITLE OR TOPIC",
+              "type": "string"
+            },
+            {
+              "id": "bb255a31-f6ea-509b-9983-dd09f9ce883c",
+              "name": "audience",
+              "value": "e.g. small-business owners",
+              "type": "string"
+            },
+            {
+              "id": "c499e734-7723-565a-af0a-585c318f56fa",
+              "name": "cta",
+              "value": "e.g. Follow for more teardowns like this",
+              "type": "string"
+            },
+            {
+              "id": "f3bd1c83-d0dd-56ac-9857-95b00a55ad41",
+              "name": "transcript",
+              "value": "PASTE THE TRANSCRIPT OR YOUR NOTES HERE (2-15 minutes of speech). YouTube: open the video -> ... -> Show transcript -> copy.",
+              "type": "string"
+            },
+            {
+              "id": "d86f5fd5-207e-54e4-ae1c-847cdc24a224",
+              "name": "language",
+              "value": "English",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2ab7753f-f8f5-51a1-8c81-4d17f9902148",
+      "name": "Paste transcript here",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        560,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content queue",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "d6f29818-ebbd-514d-822f-176608aab039",
+      "name": "Load content queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validates the pasted input and skips a title that is already in the Content queue.\n// Input: rows read from the Content queue tab (a single empty item when the tab is empty).\nconst input = $('Paste transcript here').first().json || {};\nconst title = String(input.video_title || '').trim();\nconst rawTranscript = String(input.transcript || '').trim();\nconst rows = $input.all().map(i => i.json || {}).filter(r => r && Object.keys(r).length > 0 && !r.error);\nconst sameTitle = title ? rows.find(r => String(r.Title || '').trim().toLowerCase() === title.toLowerCase()) : null;\nconst MAX_CHARS = 12000;\nlet route = 'proceed';\nlet reason = '';\nif (!title || title.toUpperCase().indexOf('PASTE THE VIDEO TITLE') === 0) {\n  route = 'missing';\n  reason = 'Replace the video_title placeholder in \"Paste transcript here\" with the video title or topic, then click Execute again.';\n} else if (rawTranscript.length < 200 || rawTranscript.toUpperCase().indexOf('PASTE THE TRANSCRIPT') === 0) {\n  route = 'missing';\n  reason = 'Paste a transcript of at least 200 characters in \"Paste transcript here\" (found ' + rawTranscript.length + ' characters), then click Execute again.';\n} else if (sameTitle) {\n  route = 'duplicate';\n  reason = 'The Content queue already has a row titled \"' + title + '\" (Status: ' + (sameTitle.Status || 'unknown') + '). Rename or delete that row, or change the title, to run again.';\n}\nreturn [{ json: {\n  video_title: title,\n  audience: String(input.audience || '').trim(),\n  cta: String(input.cta || '').trim(),\n  language: String(input.language || '').trim() || 'English',\n  transcript: rawTranscript.slice(0, MAX_CHARS),\n  transcript_chars: rawTranscript.length,\n  truncated: rawTranscript.length > MAX_CHARS ? 'yes' : 'no',\n  route,\n  reason\n} }];"
+      },
+      "id": "30595f95-d544-536d-b600-7565439ec4b0",
+      "name": "Check input and duplicates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "ed17e4aa-d5a1-5fa1-bd16-525fec27f63e",
+              "leftValue": "={{ $json.route }}",
+              "rightValue": "proceed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ca58d35b-c7c7-5062-bd44-006ff9221cbf",
+      "name": "Transcript ready and new?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "list",
+          "cachedResultName": "Gemini 3.5 Flash Lite"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You turn one video transcript into a 7-slide social carousel for a small-business owner who posts on Instagram, LinkedIn and Threads.\n\nRules:\n- Use only facts, numbers, names and quotes that appear in the transcript. If something is missing, leave it out. Never invent.\n- Write all slides, the caption and the hashtags in: {{ $json.language }}. Short sentences. No hype words: unlock, unleash, game-changer, supercharge, revolutionize, seamless, elevate, empower, 10x, passive income.\n- Slide 1 is a hook (max 8 words) built on the most surprising concrete fact.\n- Slides 2-6 each make one point: headline (max 8 words), body (max 25 words), visual (what image or screenshot goes here; write \"no faces\" if unsure).\n- Slide 7 is the call to action the user gave you (or a question if none).\n- Caption: 2-4 sentences, first person, same voice as the speaker. At most 2 emoji. Up to 8 specific hashtags.\n- Return ONLY valid JSON, no markdown fences: {\"slides\":[{\"n\":1,\"headline\":\"\",\"body\":\"\",\"visual\":\"\"}],\"caption\":\"\",\"hashtags\":[\"#example\"]} with exactly 7 slides.\n\nTitle: {{ $json.video_title }}\nAudience: {{ $json.audience }}\nCTA: {{ $json.cta }}\n\nTRANSCRIPT:\n{{ $json.transcript }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "d54a0bd0-9c5c-5272-92a5-f8afdb3ecb1a",
+      "name": "Write the 7 slides",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1840,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Reads the 7 slides from the model reply (all parts joined) and builds one review document.\n// Never throws: a reply that is not valid JSON returns ok='no' so the failure branch can log it.\nfunction replyText(json) {\n  const c = json.content;\n  if (c && Array.isArray(c.parts)) return c.parts.map(p => (p && p.text) ? p.text : '').join('');\n  if (typeof c === 'string') return c;\n  if (typeof json.text === 'string') return json.text;\n  return '';\n}\nconst input = $('Check input and duplicates').first().json || {};\nconst title = input.video_title || 'Untitled';\nconst docTitle = 'Carousel — ' + title;\nconst src = replyText($json);\nlet clean = String(src).replace(/```json/gi, '').replace(/```/g, '').trim();\nconst match = clean.match(/\\{[\\s\\S]*\\}/);\nif (match) clean = match[0];\nlet data = null;\ntry {\n  data = JSON.parse(clean);\n  if (!data || typeof data !== 'object' || Array.isArray(data)) data = null;\n} catch (e) {\n  data = null;\n}\nif (!data || !Array.isArray(data.slides) || data.slides.length === 0) {\n  return [{ json: {\n    ok: 'no',\n    title,\n    doc_title: docTitle,\n    parse_error: 'The model reply was not valid JSON with a slides array. Reply started with: ' + String(src).slice(0, 200),\n    raw_excerpt: String(src).slice(0, 1500)\n  } }];\n}\nconst slides = data.slides.slice(0, 7);\nconst slidesText = slides.map((s, i) =>\n  'SLIDE ' + (s.n || (i + 1)) + '\\nHeadline: ' + (s.headline || '') + '\\nBody: ' + (s.body || '') + '\\nVisual: ' + (s.visual || '')\n).join('\\n\\n---\\n\\n');\nconst caption = data.caption || '';\nconst hashtags = Array.isArray(data.hashtags) ? data.hashtags.join(' ') : (data.hashtags || '');\nconst warnings = [];\nif (slides.length < 7) warnings.push('Only ' + slides.length + ' of 7 slides were returned. Re-run or edit the prompt.');\nif (!caption) warnings.push('No caption was returned.');\nif (!hashtags) warnings.push('No hashtags were returned.');\nif (input.truncated === 'yes') warnings.push('The transcript was cut to 12,000 characters before sending (' + input.transcript_chars + ' characters pasted).');\nconst hypeWords = ['unlock', 'unleash', 'game-changer', 'supercharge', 'revolutionize', 'seamless', 'elevate', 'empower', '10x', 'passive income'];\nconst fullText = (slidesText + ' ' + caption).toLowerCase();\nconst found = hypeWords.filter(w => fullText.indexOf(w) >= 0);\nif (found.length) warnings.push('Hype words found: ' + found.join(', '));\nconst docText = [\n  docTitle,\n  '',\n  ...(warnings.length ? ['WARNINGS', ...warnings.map(w => '- ' + w), '', '---', ''] : []),\n  slidesText,\n  '',\n  '---',\n  '',\n  'CAPTION',\n  caption,\n  '',\n  'HASHTAGS',\n  hashtags,\n  '',\n  '---',\n  '',\n  'CHECK BEFORE YOU POST: every fact, price and name comes from the transcript. No faces unless the speaker agreed.'\n].join('\\n');\nreturn [{ json: { ok: 'yes', doc_title: docTitle, doc_text: docText, title, slides_text: slidesText, slide_count: slides.length, caption, hashtags_text: hashtags, warnings: warnings.join(' ') } }];"
+      },
+      "id": "eb1c2345-1ad4-5027-a74e-fec30591ecd2",
+      "name": "Format slides",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "eceea0a4-dd28-501c-8ebe-1a190861c0a4",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f6be029c-3b19-57da-bd98-927fafab4125",
+      "name": "Slides parsed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "document",
+        "operation": "create",
+        "driveId": "myDrive",
+        "folderId": "default",
+        "title": "={{ $json.doc_title }}"
+      },
+      "id": "675aaa9e-f860-5eeb-9c9c-3ca8d8c9a94d",
+      "name": "Create review doc",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        2800,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "document",
+        "operation": "update",
+        "documentURL": "={{ $json.id || $json.documentId }}",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "object": "text",
+              "action": "insert",
+              "insertSegment": "body",
+              "locationChoice": "endOfSegmentLocation",
+              "text": "={{ $('Format slides').item.json.doc_text }}"
+            }
+          ]
+        }
+      },
+      "id": "c64d4041-8132-5928-8ff6-521ed2362950",
+      "name": "Write slides into doc",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $now.toFormat('yyyy-LL-dd') }}",
+            "Title": "={{ $json.title }}",
+            "Slides": "={{ $json.slides_text }}",
+            "Caption": "={{ $json.caption }}",
+            "Hashtags": "={{ $json.hashtags_text }}",
+            "Status": "={{ $json.warnings ? 'NEEDS FIX' : 'NEEDS REVIEW' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "Slides",
+              "displayName": "Slides",
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "Caption",
+              "displayName": "Caption",
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "Hashtags",
+              "displayName": "Hashtags",
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "type": "string",
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2542a57c-9cab-5969-a7e9-2b8f6a77a651",
+      "name": "Log to content queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2800,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "db9c0cfd-14f5-5374-9019-21e9ab1563cb",
+              "name": "status",
+              "value": "NOTHING CREATED",
+              "type": "string"
+            },
+            {
+              "id": "b63532d3-e180-574a-a755-58de0e377c02",
+              "name": "route",
+              "value": "={{ $json.route }}",
+              "type": "string"
+            },
+            {
+              "id": "3ddf65d2-a623-5cd4-a355-ff315ea14fba",
+              "name": "message",
+              "value": "={{ $json.reason }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b68aca3a-ee91-5f59-8f9c-20715088948e",
+      "name": "Stop — nothing created",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1520,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Builds one Content queue row for a failed run so the failure is visible, not silent.\n// Handles both a failed Gemini call (error output) and a reply that was not valid JSON.\nconst input = $('Check input and duplicates').first().json || {};\nreturn $input.all().map((item, i) => {\n  const r = item.json || {};\n  let reason = r.parse_error || '';\n  if (!reason && r.error) {\n    const e = r.error;\n    reason = typeof e === 'string' ? e : (e.message || e.description || JSON.stringify(e));\n  }\n  if (!reason) reason = 'The model call failed.';\n  const raw = String(r.raw_excerpt || '').slice(0, 1200);\n  const slidesCell = raw\n    ? 'REASON: ' + String(reason).slice(0, 300) + '\\n\\nRAW REPLY EXCERPT:\\n' + raw\n    : 'REASON: ' + String(reason).slice(0, 300);\n  return {\n    json: {\n      title: r.title || input.video_title || 'Untitled',\n      slides_excerpt: slidesCell,\n      caption: '',\n      hashtags_text: '',\n      status: 'FAILED — CHECK REPLY'\n    },\n    pairedItem: { item: i }\n  };\n});"
+      },
+      "id": "b5749836-850e-5b41-aed0-1b7b7eca6a04",
+      "name": "Prepare failure row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Content queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $now.toFormat('yyyy-LL-dd') }}",
+            "Title": "={{ $json.title }}",
+            "Slides": "={{ $json.slides_excerpt }}",
+            "Caption": "={{ $json.caption }}",
+            "Hashtags": "={{ $json.hashtags_text }}",
+            "Status": "={{ $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "Slides",
+              "displayName": "Slides",
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "Caption",
+              "displayName": "Caption",
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "Hashtags",
+              "displayName": "Hashtags",
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "type": "string",
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8c06e377-7245-5fa6-b698-730db07f9280",
+      "name": "Log failure to content queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2160,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### How it works\nFor solo founders who record one video and want a week of posts from it. Paste a title, audience, CTA, a 2-15 minute transcript and the output language, then click Execute. A Code node checks the input, reads the Content queue tab and skips a title already there, so a re-run makes no second Doc. Google Gemini (models/gemini-3.5-flash-lite) writes a 7-slide carousel as JSON: slide 1 is the hook, slides 2-6 make one point each (headline, body, visual), slide 7 is the call to action, plus a caption and eight hashtags. A Code node joins all reply parts, parses the JSON safely and lists warnings. A review Google Doc is created in your Drive root and written; a Content queue row is appended with Status NEEDS REVIEW (NEEDS FIX when warnings exist). A failed call or unparseable reply is logged as a FAILED row instead of stopping silently. Nothing is posted anywhere.\n\n### Setup\nConnect Google Gemini, Google Docs and Google Sheets credentials. In \"Paste transcript here\", replace the placeholders (title, audience, CTA, transcript, language). In both Google Sheets nodes, pick your spreadsheet and a Content queue tab with row-1 headers: Date, Title, Slides, Caption, Hashtags, Status (replace YOUR_GOOGLE_SHEET_ID). Click Execute workflow, check the Doc and the row.\n\n### Limits\nTested live on n8n Cloud (2026-12-27, v1.1): a valid transcript made a review Doc and a NEEDS REVIEW row, a repeat stopped as a duplicate, a 21-character transcript stopped with a message. Transcripts over 12,000 characters are cut. On HTTP 429 Gemini retries 3 times, 3 seconds apart (not force-tested). English is the default; change the language field.\n\n### Customization\nEdit the slide rules and hype-word list in \"Write the 7 slides\" and \"Format slides\", or swap the manual trigger for a Sheets trigger.",
+        "height": 800,
+        "width": 640
+      },
+      "id": "9d02f970-19bb-52ca-851d-5efc333cdda1",
+      "name": "Overview — how it works and setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        80,
+        -670
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1 · Trigger and input\nClick Execute after filling the five fields in Paste transcript here: title, audience, CTA, transcript (2-15 minutes of speech) and the output language. The manual trigger can be swapped for a Sheets trigger.",
+        "height": 380,
+        "width": 628,
+        "color": 7
+      },
+      "id": "151a81b4-5b6c-553f-aac4-d6b6cc689265",
+      "name": "1 · Trigger and input",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        192,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2 · Validate and skip duplicates\nReads the Content queue once, checks the title and transcript (200 characters minimum, placeholder replaced) and stops with a message if the input is missing or the title is already queued.",
+        "height": 780,
+        "width": 948,
+        "color": 7
+      },
+      "id": "c68f0da5-4562-58bc-91d7-58d6258b8a12",
+      "name": "2 · Validate and skip duplicates",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        832,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3 · Write and format the slides\nGemini (models/gemini-3.5-flash-lite) returns JSON with 7 slides, caption and hashtags, retrying 3 times. A Code node joins all parts, parses safely and flags short replies or hype words.",
+        "height": 380,
+        "width": 948,
+        "color": 7
+      },
+      "id": "50364e12-b116-5956-8004-c6e73b5caf62",
+      "name": "3 · Write and format the slides",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1792,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4 · Review doc and queue\nCreates a Google Doc in your Drive root, writes the slides into it and adds one Content queue row: NEEDS REVIEW, or NEEDS FIX when warnings were found. Nothing is posted.",
+        "height": 780,
+        "width": 628,
+        "color": 7
+      },
+      "id": "c5b8017d-5e45-577a-af21-8e9a0126f7d2",
+      "name": "4 · Review doc and queue",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2752,
+        170
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 5 · Failure log\nIf the model call fails or the reply is not valid JSON, the run does not stop silently: the reason and a reply excerpt are appended to the Content queue as a FAILED row.",
+        "height": 380,
+        "width": 628,
+        "color": 7
+      },
+      "id": "bf173ce7-3085-5718-a997-f6111bad81a9",
+      "name": "5 · Failure log",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1792,
+        570
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Before your first run\nCreate the Content queue tab with the six headers (Date, Title, Slides, Caption, Hashtags, Status) and set YOUR_GOOGLE_SHEET_ID on both Google Sheets nodes.",
+        "height": 120,
+        "width": 300,
+        "color": 3
+      },
+      "id": "13d8825d-6c39-586c-b34f-dfd6cfab189b",
+      "name": "Before your first run",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2790,
+        30
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Troubleshooting\nNothing created: read the message from Stop — nothing created (missing transcript or duplicate title). NEEDS FIX row: short reply or hype words; re-run or edit the Doc. 429: Gemini retried 3 times, 3 seconds apart.",
+        "height": 150,
+        "width": 360,
+        "color": 7
+      },
+      "id": "1c7aaabf-84bb-5600-b534-42058d74b653",
+      "name": "Troubleshooting",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        80,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Privacy and dry runs\nFree Gemini tier: Google may use inputs and outputs to improve its products; avoid confidential transcripts. EEA, Switzerland and UK users need the paid tier. Dry run: disable Create review doc and Log to content queue, execute once, inspect Format slides.",
+        "height": 150,
+        "width": 360,
+        "color": 7
+      },
+      "id": "3119b259-4e93-5e35-91c9-6b035ec1e76a",
+      "name": "Privacy and dry runs",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        80,
+        800
+      ]
+    }
+  ],
+  "connections": {
+    "When you click Execute": {
+      "main": [
+        [
+          {
+            "node": "Paste transcript here",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Paste transcript here": {
+      "main": [
+        [
+          {
+            "node": "Load content queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load content queue": {
+      "main": [
+        [
+          {
+            "node": "Check input and duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check input and duplicates": {
+      "main": [
+        [
+          {
+            "node": "Transcript ready and new?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcript ready and new?": {
+      "main": [
+        [
+          {
+            "node": "Write the 7 slides",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop — nothing created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the 7 slides": {
+      "main": [
+        [
+          {
+            "node": "Format slides",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare failure row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format slides": {
+      "main": [
+        [
+          {
+            "node": "Slides parsed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slides parsed?": {
+      "main": [
+        [
+          {
+            "node": "Create review doc",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log to content queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare failure row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create review doc": {
+      "main": [
+        [
+          {
+            "node": "Write slides into doc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare failure row": {
+      "main": [
+        [
+          {
+            "node": "Log failure to content queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "2db843ac-6f12-56da-8bfb-313b4488a935",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
