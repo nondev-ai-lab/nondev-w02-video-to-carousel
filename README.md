@@ -4,6 +4,8 @@
 
 No API keys or credentials are included — you connect your own Google Gemini, Google Docs and Google Sheets accounts.
 
+> **Optional free starter pack ($0+):** The free MIT-licensed workflow works on its own. Optional free starter pack / templates bundle: [Free starter pack on Gumroad](https://nondevlab.gumroad.com/l/gkedam?utm_source=github_w02&utm_medium=readme&utm_campaign=jan2027) — W01 preview, the Approval Rule and a sample sheet.
+
 | At a glance | |
 |---|---|
 | **Workflow file** | `W02-video-to-7-slide-carousel-free-v1.1.json` (n8n, v1.1) |
@@ -158,6 +160,8 @@ The paid pack is optional. This repository stands on its own.
 **What repetitive task should we automate next? Open an issue in 1 line.**
 
 One line is enough — the task you repeat most and the tool it lives in (Gmail, Sheets, Slack…). It is the fastest way to say which free n8n template to build next.
+
+Provided as is, with no support guaranteed. Never post receipts or API keys in public Issues.
 
 ## Files in this repo
 
